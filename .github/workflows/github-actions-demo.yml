@@ -1,4 +1,4 @@
-name: Deploy Express to EC2 (PM2)
+name: Deploy Express to EC2 (PM2 + NVM)
 
 on:
   push:
@@ -12,9 +12,8 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Deploy via SSH (git pull + npm ci + pm2 restart)
+      - name: Deploy via SSH (NVM + git pull + npm ci + pm2 restart)
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
@@ -23,6 +22,22 @@ jobs:
           port: ${{ secrets.EC2_SSH_PORT || 22 }}
           script: |
             set -e
+
+            # ---- Load NVM (so node/npm exist in this non-interactive shell) ----
+            export NVM_DIR="$HOME/.nvm"
+            if [ -s "$NVM_DIR/nvm.sh" ]; then
+              . "$NVM_DIR/nvm.sh"
+            else
+              echo "NVM not found at $NVM_DIR/nvm.sh"
+              exit 1
+            fi
+
+            # Use default nvm node (or specify a version like: nvm use 20)
+            nvm use default >/dev/null
+
+            echo "Node: $(node -v)"
+            echo "NPM:  $(npm -v)"
+            echo "PM2:  $(pm2 -v)"
 
             APP_DIR="/home/ubuntu/backends/express-api-devops-training"
             PM2_ID="0"
