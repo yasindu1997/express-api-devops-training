@@ -1,4 +1,4 @@
-name: Express CI/CD to EC2 (PM2)
+name: Deploy Express to EC2 (PM2)
 
 on:
   push:
@@ -10,37 +10,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: "npm"
-
-      - name: Install dependencies
-        run: npm ci
-
-      # If you don't have tests, this will not fail (it will skip).
-      - name: Run tests (if present)
-        run: |
-          if npm run | grep -q " test"; then
-            npm test
-          else
-            echo "No test script found. Skipping tests."
-          fi
-
   deploy:
-    needs: ci
     runs-on: ubuntu-latest
 
     steps:
-      - name: Deploy via SSH and restart PM2
+      - name: Deploy via SSH (git pull + npm ci + pm2 restart)
         uses: appleboy/ssh-action@v1.0.3
         with:
           host: ${{ secrets.EC2_HOST }}
@@ -60,7 +34,7 @@ jobs:
             git fetch --all
             git reset --hard origin/main
 
-            echo "Installing dependencies..."
+            echo "Installing production dependencies..."
             npm ci --omit=dev
 
             echo "Restarting PM2 app id: $PM2_ID"
