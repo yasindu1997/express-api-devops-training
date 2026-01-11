@@ -1,0 +1,70 @@
+name: Express CI/CD to EC2 (PM2)
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: express-api-devops-training-main
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      # If you don't have tests, this will not fail (it will skip).
+      - name: Run tests (if present)
+        run: |
+          if npm run | grep -q " test"; then
+            npm test
+          else
+            echo "No test script found. Skipping tests."
+          fi
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy via SSH and restart PM2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ubuntu
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: ${{ secrets.EC2_SSH_PORT || 22 }}
+          script: |
+            set -e
+
+            APP_DIR="/home/ubuntu/backends/express-api-devops-training"
+            PM2_ID="0"
+
+            echo "Going to: $APP_DIR"
+            cd "$APP_DIR"
+
+            echo "Pulling latest code..."
+            git fetch --all
+            git reset --hard origin/main
+
+            echo "Installing dependencies..."
+            npm ci --omit=dev
+
+            echo "Restarting PM2 app id: $PM2_ID"
+            pm2 restart "$PM2_ID"
+            pm2 save
+
+            echo "Deployment completed ✅"
